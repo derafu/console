@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace Derafu\Console;
 
 use Derafu\Console\DependencyInjection\CommandCompilerPass;
+use Derafu\Translation\Exception\Logic\TranslatableInvalidArgumentException as InvalidArgumentException;
 use Symfony\Component\Console\Application as SymfonyConsoleApplication;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -32,7 +33,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  *
  * Usage:
  *
- *   class MyKernel extends \Derafu\Kernel\MicroKernel
+ *   class MyKernel extends \Derafu\Kernel\MicroKernel implements \Derafu\Console\Contract\ConsoleKernelInterface
  *   {
  *       use ConsoleKernelTrait;
  *
@@ -107,8 +108,30 @@ trait ConsoleKernelTrait
 
         $application = $this->createConsoleApplication($container);
 
-        foreach ($container->getParameter(CommandCompilerPass::PARAMETER) as $id) {
-            $application->addCommand($container->get($id));
+        $commandIds = $container->getParameter(CommandCompilerPass::PARAMETER);
+        if (!is_array($commandIds)) {
+            throw new InvalidArgumentException([
+                'The console command IDs parameter must be an array; {type} given.',
+                'type' => get_debug_type($commandIds),
+            ]);
+        }
+
+        foreach ($commandIds as $id) {
+            if (!is_string($id)) {
+                throw new InvalidArgumentException([
+                    'Each console command ID must be a string; {type} given.',
+                    'type' => get_debug_type($id),
+                ]);
+            }
+            $command = $container->get($id);
+            if (!$command instanceof Command) {
+                throw new InvalidArgumentException([
+                    'The console service {id} must be a Command; {type} given.',
+                    'id' => $id,
+                    'type' => get_debug_type($command),
+                ]);
+            }
+            $application->addCommand($command);
         }
 
         return $application->run($input, $output);
@@ -131,17 +154,37 @@ trait ConsoleKernelTrait
     protected function createConsoleApplication(
         ContainerInterface $container
     ): SymfonyConsoleApplication {
-        $name = $container->hasParameter('kernel.app_name')
-            ? (string) $container->getParameter('kernel.app_name')
-            : 'Console';
+        $name = $this->getConsoleStringParameter($container, 'kernel.app_name', 'Console');
 
-        $version = $container->hasParameter('kernel.app_version')
-            ? (string) $container->getParameter('kernel.app_version')
-            : 'UNKNOWN';
+        $version = $this->getConsoleStringParameter($container, 'kernel.app_version', 'UNKNOWN');
 
         $application = new SymfonyConsoleApplication($name, $version);
         $application->setAutoExit(false);
 
         return $application;
+    }
+
+    /**
+     * Reads a string parameter, using its default only when it is absent.
+     */
+    private function getConsoleStringParameter(
+        ContainerInterface $container,
+        string $name,
+        string $default
+    ): string {
+        if (!$container->hasParameter($name)) {
+            return $default;
+        }
+
+        $value = $container->getParameter($name);
+        if (!is_string($value)) {
+            throw new InvalidArgumentException([
+                'The console parameter {name} must be a string; {type} given.',
+                'name' => $name,
+                'type' => get_debug_type($value),
+            ]);
+        }
+
+        return $value;
     }
 }

@@ -12,6 +12,9 @@ declare(strict_types=1);
 
 namespace Derafu\Console;
 
+use Derafu\Console\Contract\ConsoleKernelInterface;
+use Derafu\Translation\Exception\Logic\TranslatableInvalidArgumentException as InvalidArgumentException;
+
 /**
  * Runtime environment for handling console (CLI) applications.
  *
@@ -63,15 +66,30 @@ final class Runtime
      * Resolves the application context, builds the Kernel through the
      * given factory, and runs it.
      *
-     * @param callable(array<string, mixed>): object $app Factory that
-     * receives the resolved context and returns a Kernel exposing
-     * `run(): int` (e.g. one using `ConsoleKernelTrait`).
+     * @param callable(array<string, mixed>): ConsoleKernelInterface $app Factory
+     * that receives the resolved context and returns a console kernel.
      * @return int The exit code returned by the Kernel's `run()`.
      */
     public static function run(callable $app): int
     {
-        $kernel = $app(static::getApplicationContext());
+        $kernel = self::requireConsoleKernel($app(static::getApplicationContext()));
 
         return $kernel->run();
+    }
+
+    /**
+     * Validates the factory result at the runtime boundary.
+     */
+    private static function requireConsoleKernel(mixed $kernel): ConsoleKernelInterface
+    {
+        if (!$kernel instanceof ConsoleKernelInterface) {
+            throw new InvalidArgumentException([
+                'The console application factory must return an instance of {interface}; {type} given.',
+                'interface' => ConsoleKernelInterface::class,
+                'type' => get_debug_type($kernel),
+            ]);
+        }
+
+        return $kernel;
     }
 }

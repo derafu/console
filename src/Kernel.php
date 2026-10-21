@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace Derafu\Console;
 
+use Derafu\Console\Contract\ConsoleKernelInterface;
 use Derafu\Kernel\MicroKernel;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
@@ -48,7 +49,7 @@ use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
  * ConsoleKernelTrait directly on their own Kernel, or on a dedicated
  * subclass of it. See ConsoleKernelTrait for details.
  */
-class Kernel extends MicroKernel
+class Kernel extends MicroKernel implements ConsoleKernelInterface
 {
     use ConsoleKernelTrait;
 

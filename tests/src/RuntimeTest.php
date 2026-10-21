@@ -12,12 +12,23 @@ declare(strict_types=1);
 
 namespace Derafu\TestsConsole;
 
+use Derafu\Console\Contract\ConsoleKernelInterface;
 use Derafu\Console\Runtime;
+use Derafu\Console\Translation\ConsoleTranslationResourceProvider;
+use Derafu\Translation\Exception\Logic\TranslatableInvalidArgumentException as InvalidArgumentException;
+use Derafu\Translation\TranslatorFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
+use stdClass;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
 
 #[CoversClass(Runtime::class)]
+#[UsesClass(ConsoleTranslationResourceProvider::class)]
 final class RuntimeTest extends TestCase
 {
     #[Test]
@@ -64,6 +75,89 @@ final class RuntimeTest extends TestCase
         unset($_SERVER['APP_ENV'], $_ENV['APP_ENV']);
     }
 
+    /** @return iterable<string, array{mixed}> */
+    public static function invalidFactoryResults(): iterable
+    {
+        yield 'null' => [null];
+        yield 'string' => ['kernel'];
+        yield 'integer' => [1];
+        yield 'array' => [[]];
+        yield 'object without run' => [new stdClass()];
+    }
+
+    #[Test]
+    #[DataProvider('invalidFactoryResults')]
+    public function rejectsFactoryResultsThatDoNotImplementTheConsoleContract(mixed $value): void
+    {
+        $script = <<<'PHP'
+require $argv[1];
+$value = json_decode($argv[2]);
+try {
+    Derafu\Console\Runtime::run(static fn (array $context) => $value);
+    echo 'accepted';
+} catch (Derafu\Translation\Exception\Logic\TranslatableInvalidArgumentException $exception) {
+    $translator = Derafu\Translation\TranslatorFactory::create(
+        'es',
+        resourceProviders: [new Derafu\Console\Translation\ConsoleTranslationResourceProvider()],
+    );
+    echo json_encode([
+        'message' => $exception->getMessage(),
+        'translation' => $exception->trans($translator),
+    ], JSON_THROW_ON_ERROR);
+}
+PHP;
+        $process = proc_open([
+            PHP_BINARY,
+            '-r',
+            $script,
+            dirname(__DIR__, 2) . '/vendor/autoload.php',
+            json_encode($value, JSON_THROW_ON_ERROR),
+        ], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
+        $this->assertIsResource($process);
+        fclose($pipes[0]);
+        $stdout = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        $this->assertSame(0, proc_close($process));
+        $this->assertSame('', $stderr);
+        $this->assertIsString($stdout);
+        $response = json_decode($stdout, true);
+        $this->assertIsArray($response);
+        $this->assertSame(
+            'The console application factory must return an instance of ' . ConsoleKernelInterface::class . '; ' . get_debug_type($value) . ' given.',
+            $response['message'],
+        );
+        $this->assertSame(
+            'La fábrica de la aplicación de consola debe devolver una instancia de ' . ConsoleKernelInterface::class . '; se recibió ' . get_debug_type($value) . '.',
+            $response['translation'],
+        );
+    }
+
+    #[Test]
+    public function rejectsAnIncompatibleKernelFromADynamicallyResolvedFactory(): void
+    {
+        $container = new ContainerBuilder();
+        $container->set('console.factory', static fn (array $context): stdClass => new stdClass());
+        $factory = $container->get('console.factory');
+        $this->assertIsCallable($factory);
+
+        try {
+            Runtime::run($factory);
+            $this->fail('The factory result must implement the console kernel contract.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame(
+                'The console application factory must return an instance of ' . ConsoleKernelInterface::class . '; stdClass given.',
+                $exception->getMessage(),
+            );
+            $translator = TranslatorFactory::create('es', resourceProviders: [new ConsoleTranslationResourceProvider()]);
+            $this->assertSame(
+                'La fábrica de la aplicación de consola debe devolver una instancia de ' . ConsoleKernelInterface::class . '; se recibió stdClass.',
+                $exception->trans($translator),
+            );
+        }
+    }
+
     #[Test]
     public function runBuildsTheKernelFromTheResolvedContextAndReturnsItsExitCode(): void
     {
@@ -71,9 +165,11 @@ final class RuntimeTest extends TestCase
         $_SERVER['APP_DEBUG'] = true;
 
         $receivedContext = null;
-        $kernel = new class () {
-            public function run(): int
-            {
+        $kernel = new class () implements ConsoleKernelInterface {
+            public function run(
+                ?InputInterface $input = null,
+                ?OutputInterface $output = null
+            ): int {
                 return 7;
             }
         };
@@ -85,6 +181,9 @@ final class RuntimeTest extends TestCase
         });
 
         $this->assertSame(7, $exitCode);
+        $this->assertIsArray($receivedContext);
+        $this->assertArrayHasKey('APP_ENV', $receivedContext);
+        $this->assertArrayHasKey('APP_DEBUG', $receivedContext);
         $this->assertSame('test', $receivedContext['APP_ENV']);
         $this->assertTrue($receivedContext['APP_DEBUG']);
 

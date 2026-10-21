@@ -27,6 +27,7 @@
     "require": {
         "php": "^8.5",
         "derafu/kernel": "dev-main",
+        "derafu/translation": "dev-main",
         "symfony/console": "^8.1",
         "symfony/dependency-injection": "^8.1",
         "symfony/yaml": "^8.1"
@@ -34,8 +35,9 @@
     "require-dev": {
         "ext-xdebug": "*",
         "friendsofphp/php-cs-fixer": "^3.95",
-        "phpstan/phpstan": "^2.2",
-        "phpunit/phpunit": "^13.4"
+        "phpstan/phpstan": "^2.3",
+        "phpunit/phpunit": "^13.4",
+        "nikic/php-parser": "^5.9"
     },
     "scripts": {
         "docs": "php tools/phpdocumentor run --config=phpdoc.xml",
