@@ -17,9 +17,11 @@ use Derafu\Console\Runtime;
 use Derafu\Console\Translation\ConsoleTranslationResourceProvider;
 use Derafu\Translation\Exception\Logic\TranslatableInvalidArgumentException as InvalidArgumentException;
 use Derafu\Translation\TranslatorFactory;
+use Derafu\Value\Exception\TypeMismatchException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use stdClass;
@@ -73,6 +75,53 @@ final class RuntimeTest extends TestCase
         $this->assertSame('test', $context['APP_ENV']);
 
         unset($_SERVER['APP_ENV'], $_ENV['APP_ENV']);
+    }
+
+    #[Test]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function rejectsNumericKeysInTheApplicationContext(bool $fromEnvironment): void
+    {
+        if ($fromEnvironment) {
+            $_ENV[-1] = 'invalid context entry';
+        } else {
+            $_SERVER[-1] = 'invalid context entry';
+        }
+
+        try {
+            $this->expectException(TypeMismatchException::class);
+            $this->expectExceptionMessage('The value at "$" of console application context must be of type map, array given.');
+
+            Runtime::getApplicationContext();
+        } finally {
+            if ($fromEnvironment) {
+                unset($_ENV[-1]);
+            } else {
+                unset($_SERVER[-1]);
+            }
+        }
+    }
+
+    #[Test]
+    public function preservesContextValuesWithoutConvertingTheirTypes(): void
+    {
+        $_SERVER['CONSOLE_CONTEXT_VALUE'] = 'server value';
+        $_ENV['CONSOLE_CONTEXT_VALUE'] = ['enabled' => false, 'count' => 0, 'label' => '0012'];
+        $_ENV['APP_ENV'] = null;
+        $_SERVER['APP_ENV'] = 'test';
+        $_ENV['APP_DEBUG'] = null;
+        $_SERVER['APP_DEBUG'] = true;
+
+        try {
+            $context = Runtime::getApplicationContext();
+
+            $this->assertSame($_ENV['CONSOLE_CONTEXT_VALUE'], $context['CONSOLE_CONTEXT_VALUE']);
+            $this->assertSame('prod', $context['APP_ENV']);
+            $this->assertFalse($context['APP_DEBUG']);
+        } finally {
+            unset($_SERVER['CONSOLE_CONTEXT_VALUE'], $_ENV['CONSOLE_CONTEXT_VALUE']);
+            unset($_SERVER['APP_ENV'], $_ENV['APP_ENV'], $_SERVER['APP_DEBUG'], $_ENV['APP_DEBUG']);
+        }
     }
 
     /** @return iterable<string, array{mixed}> */

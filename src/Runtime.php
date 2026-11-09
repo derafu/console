@@ -14,6 +14,8 @@ namespace Derafu\Console;
 
 use Derafu\Console\Contract\ConsoleKernelInterface;
 use Derafu\Translation\Exception\Logic\TranslatableInvalidArgumentException as InvalidArgumentException;
+use Derafu\Value\Exception\TypeMismatchException;
+use Derafu\Value\ValueType;
 
 /**
  * Runtime environment for handling console (CLI) applications.
@@ -49,11 +51,12 @@ final class Runtime
      *
      * @return array<string, mixed> The application context, with at least
      * `APP_ENV` and `APP_DEBUG` set.
+     * @throws TypeMismatchException If the combined context has non-string keys.
      */
     public static function getApplicationContext(): array
     {
         // Merge server and environment variables.
-        $context = array_merge($_SERVER, $_ENV);
+        $context = ValueType::map()->parse(array_merge($_SERVER, $_ENV), source: 'console application context');
 
         // Application environment settings.
         $context['APP_ENV'] = $context['APP_ENV'] ?? 'prod';

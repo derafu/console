@@ -28,6 +28,7 @@
         "php": "^8.5",
         "derafu/kernel": "dev-main",
         "derafu/translation": "dev-main",
+        "derafu/value": "dev-main",
         "symfony/console": "^8.1",
         "symfony/dependency-injection": "^8.1",
         "symfony/yaml": "^8.1"
