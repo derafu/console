@@ -90,7 +90,7 @@ final class RuntimeTest extends TestCase
 
         try {
             $this->expectException(TypeMismatchException::class);
-            $this->expectExceptionMessage('The value at "$" of console application context must be of type map, array given.');
+            $this->expectExceptionMessage('The value at "-1" of console application context must be of type string key, int given.');
 
             Runtime::getApplicationContext();
         } finally {
